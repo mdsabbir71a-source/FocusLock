@@ -13,8 +13,11 @@ public final class CompatibilityAccess {
 
     public static boolean isEnabled(Context context) {
         ComponentName expected = new ComponentName(context, FocusAccessibilityService.class);
-        String enabled = Settings.Secure.getString(context.getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        String enabled = null;
+        try {
+            enabled = Settings.Secure.getString(context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        } catch (RuntimeException ignored) { /* Fall back to AccessibilityManager. */ }
         if (enabled != null) {
             for (String entry : enabled.split(":")) {
                 ComponentName actual = ComponentName.unflattenFromString(entry);
@@ -25,7 +28,8 @@ public final class CompatibilityAccess {
         // the secure setting. Query the framework's enabled list as a fallback.
         AccessibilityManager manager = (AccessibilityManager)
                 context.getSystemService(Context.ACCESSIBILITY_SERVICE);
-        if (manager != null) {
+        try {
+          if (manager != null) {
             for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(
                     AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
                 ResolveInfo resolved = info.getResolveInfo();
@@ -35,7 +39,8 @@ public final class CompatibilityAccess {
                     if (expected.equals(actual)) return true;
                 }
             }
-        }
+          }
+        } catch (RuntimeException ignored) { /* Report unavailable when Android cannot be queried. */ }
         return false;
     }
 
