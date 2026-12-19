@@ -3,18 +3,38 @@ package com.focuslock.app;
 import android.content.ComponentName;
 import android.content.Context;
 import android.provider.Settings;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.view.accessibility.AccessibilityManager;
+import android.content.pm.ResolveInfo;
 
 /** Read-only check for the user-approved compatibility service. */
 public final class CompatibilityAccess {
     private CompatibilityAccess() {}
 
     public static boolean isEnabled(Context context) {
+        ComponentName expected = new ComponentName(context, FocusAccessibilityService.class);
         String enabled = Settings.Secure.getString(context.getContentResolver(),
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        if (enabled == null || enabled.isEmpty()) return false;
-        String component = new ComponentName(context, FocusAccessibilityService.class).flattenToString();
-        for (String entry : enabled.split(":")) {
-            if (component.equalsIgnoreCase(entry)) return true;
+        if (enabled != null) {
+            for (String entry : enabled.split(":")) {
+                ComponentName actual = ComponentName.unflattenFromString(entry);
+                if (expected.equals(actual)) return true;
+            }
+        }
+        // Some devices return a different component format or temporarily omit
+        // the secure setting. Query the framework's enabled list as a fallback.
+        AccessibilityManager manager = (AccessibilityManager)
+                context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (manager != null) {
+            for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                ResolveInfo resolved = info.getResolveInfo();
+                if (resolved != null && resolved.serviceInfo != null) {
+                    ComponentName actual = new ComponentName(resolved.serviceInfo.packageName,
+                            resolved.serviceInfo.name);
+                    if (expected.equals(actual)) return true;
+                }
+            }
         }
         return false;
     }
