@@ -200,9 +200,8 @@ public class FocusMonitorService extends Service {
 
         // Never replace an observed foreground app with an older selected app.
         // After a pause, wait for the next foreground signal before falling back.
-        if (!sawForeground && currentPackage == null
-                && now - lastPauseEvent > FOREGROUND_STALE_MS
-                && now - lastFallbackQuery >= FALLBACK_QUERY_MS) {
+        if (ForegroundFallback.mayQuery(sawForeground, currentPackage, now, lastPauseEvent,
+                lastFallbackQuery, FOREGROUND_STALE_MS, FALLBACK_QUERY_MS)) {
             lastFallbackQuery = now;
             String fallback = mostRecentlyUsedPackage(manager, now);
             if (fallback != null) {
