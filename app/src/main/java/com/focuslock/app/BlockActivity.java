@@ -26,11 +26,41 @@ public class BlockActivity extends Activity {
         if(!AccessStore.isAllowed(this)||!RemoteConfigStore.appBlockingEnabled(this)){finish();return;}
         blockedPackage=getIntent().getStringExtra("blocked_package");
         if(blockedPackage==null||!LockStore.isLocked(this,blockedPackage)){finish();return;}
-        reminder=chooseReminder(); setContentView(createCard()); startTimer();
+        reminder=chooseReminder(); setContentView(createCard());
     }
     public static boolean isVisible(){return visible;}
-    @Override protected void onResume(){super.onResume();visible=true;GardenLockOverlay.hide();}
-    @Override protected void onPause(){visible=false;FocusAccessibilityService.onLockScreenPaused();super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(isFinishing() || blockedPackage == null || !AccessStore.isAllowed(this)
+                || !RemoteConfigStore.appBlockingEnabled(this) || !LockStore.isLocked(this, blockedPackage)) {
+            visible=false; finish(); return;
+        }
+        visible=true; GardenLockOverlay.hide();
+        if(timer!=null) timer.cancel();
+        startTimer();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String target=intent.getStringExtra("blocked_package");
+        if(target==null || !AccessStore.isAllowed(this) || !RemoteConfigStore.appBlockingEnabled(this)
+                || !LockStore.isLocked(this,target)){finish();return;}
+        if(!target.equals(blockedPackage)){
+            blockedPackage=target;
+            reminder=chooseReminder();
+            ready=false;
+            if(timer!=null) timer.cancel();
+            if(card!=null) card.destroy();
+            setContentView(createCard());
+            if(visible) startTimer();
+        }
+    }
+    @Override protected void onPause(){
+        visible=false;
+        if(timer!=null){timer.cancel();timer=null;}
+        FocusAccessibilityService.onLockScreenPaused();
+        super.onPause();
+    }
 
     private WebView createCard(){
         card=new WebView(this);WebSettings settings=card.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
