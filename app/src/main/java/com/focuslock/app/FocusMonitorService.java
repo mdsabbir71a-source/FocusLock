@@ -43,6 +43,7 @@ public class FocusMonitorService extends Service {
     private long lastDeviceSync;
     private long lastForegroundEvent;
     private long lastFallbackQuery;
+    private long lastPauseEvent;
     private String currentPackage;
     private String ownPackage;
 
@@ -192,16 +193,18 @@ public class FocusMonitorService extends Service {
                     sawForeground = true;
                 } else if (paused && packageName.equals(currentPackage)) {
                     currentPackage = null;
+                    lastPauseEvent = Math.max(lastPauseEvent, event.getTimeStamp());
                 }
             }
         }
 
-        // Some devices omit a foreground event during fast app switches. Use a
-        // very narrow recent-usage fallback only for FocusLock or selected apps,
-        // preventing a stale unrelated app from being treated as foreground.
-        if (!sawForeground && now - lastFallbackQuery >= FALLBACK_QUERY_MS) {
+        // Never replace an observed foreground app with an older selected app.
+        // After a pause, wait for the next foreground signal before falling back.
+        if (!sawForeground && currentPackage == null
+                && now - lastPauseEvent > FOREGROUND_STALE_MS
+                && now - lastFallbackQuery >= FALLBACK_QUERY_MS) {
             lastFallbackQuery = now;
-            String fallback = recentlyUsedRelevantPackage(manager, now);
+            String fallback = mostRecentlyUsedPackage(manager, now);
             if (fallback != null) {
                 currentPackage = fallback;
                 lastForegroundEvent = now;
@@ -210,7 +213,7 @@ public class FocusMonitorService extends Service {
         if (now - lastForegroundEvent > FOREGROUND_STALE_MS) currentPackage = null;
     }
 
-    private String recentlyUsedRelevantPackage(UsageStatsManager manager, long now) {
+    private String mostRecentlyUsedPackage(UsageStatsManager manager, long now) {
         List<UsageStats> stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 5_000L, now);
         if (stats == null) return null;
         String candidate = null;
@@ -218,7 +221,6 @@ public class FocusMonitorService extends Service {
         for (UsageStats stat : stats) {
             String packageName = stat.getPackageName();
             if (packageName == null) continue;
-            if (!ownPackage.equals(packageName) && !LockStore.isSelected(this, packageName)) continue;
             long used = stat.getLastTimeUsed();
             if (used >= now - 3_000L && used > mostRecent) {
                 candidate = packageName;
