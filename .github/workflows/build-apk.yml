@@ -36,6 +36,11 @@ jobs:
           gradle-version: '8.10.2'
       - name: Install Android SDK 36
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Check foreground switching behavior
+        run: |
+          mkdir -p "$RUNNER_TEMP/foreground-test"
+          javac -d "$RUNNER_TEMP/foreground-test" app/src/main/java/com/focuslock/app/ForegroundFallback.java tests/ForegroundFallbackTest.java
+          java -cp "$RUNNER_TEMP/foreground-test" com.focuslock.app.ForegroundFallbackTest
       - name: Compile debug build
         run: gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
