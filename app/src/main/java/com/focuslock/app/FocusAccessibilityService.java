@@ -60,18 +60,25 @@ public final class FocusAccessibilityService extends AccessibilityService {
     };
 
     @Override protected void onServiceConnected() {
-        AccessibilityServiceInfo info = getServiceInfo();
-        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
-        info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
-        info.notificationTimeout = 60;
-        info.flags = 0;
-        setServiceInfo(info);
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info != null) {
+                info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+                info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
+                info.notificationTimeout = 60;
+                info.flags = 0;
+                setServiceInfo(info);
+            }
+        } catch (RuntimeException error) {
+            DiagnosticStore.record(this, "compatibility_setup_recovered", error.getClass().getSimpleName());
+        }
         lastTick = SystemClock.elapsedRealtime();
         hasReliableForeground = false;
         lastResponsiveTick = lastTick;
         handler.removeCallbacks(ticker);
         handler.post(ticker);
-        SupabaseApi.syncDeviceState(this);
+        try { SupabaseApi.syncDeviceState(this); }
+        catch (RuntimeException error) { DiagnosticStore.record(this, "compatibility_sync_recovered", error.getClass().getSimpleName()); }
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -95,6 +102,14 @@ public final class FocusAccessibilityService extends AccessibilityService {
         handler.removeCallbacks(ticker);
         foregroundPackage = null;
         return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        handler.removeCallbacks(ticker);
+        lastResponsiveTick = 0L;
+        hasReliableForeground = false;
+        foregroundPackage = null;
+        super.onDestroy();
     }
 
     private void monitorForeground() {
